@@ -352,12 +352,12 @@ class AutoMergePolicyTest(unittest.TestCase):
     def test_workflow_uses_trusted_metadata_and_server_side_gates(self) -> None:
         trigger = (
             WORKFLOW_TEXT.split("on:\n", maxsplit=1)[1]
-            .split("\n# Read trusted", maxsplit=1)[0]
+            .split("\n# Read pull-request metadata", maxsplit=1)[0]
             .strip()
         )
         self.assertEqual(
             trigger,
-            "pull_request_target:\n"
+            "pull_request:\n"
             "    types: [opened, reopened, synchronize, ready_for_review, converted_to_draft]",
         )
 
