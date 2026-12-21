@@ -102,7 +102,11 @@ jobs:
           python-version: "3.14"
 
       - name: Install latest Home Assistant test harness
-        run: python -m pip install pytest-homeassistant-custom-component mypy
+        run: |
+          python -m pip install pytest-homeassistant-custom-component mypy
+          # Use the Bluetooth version this Home Assistant release is tested with.
+          constraints="$(python -c 'from importlib.resources import files; print(files("homeassistant") / "package_constraints.txt")')"
+          python -m pip install "$(grep -E '^habluetooth==' "$constraints")"
 
       - name: Test against latest Home Assistant
         run: |
