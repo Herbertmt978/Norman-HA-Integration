@@ -1,3 +1,7 @@
 # Home Assistant 2026.9.4, including its Probatio validation engine.
 pytest-homeassistant-custom-component==0.13.367
+# Home Assistant 2026.9.4 lists this in its package constraints, which pip does
+# not read. habluetooth 10 no longer imports recover_adapter, which the harness
+# patches in every test.
+habluetooth==6.26.11
 mypy==2.4.0
