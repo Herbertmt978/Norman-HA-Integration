@@ -12,7 +12,7 @@ backend within the same distributed component. No Gen 1 protocol retirement.
 
 Work: import attributed Gen 2 code; route setup/runtime; fix transport, lifecycle
 and command-state failures; add regression tests and docs; validate locally and
-on HAOS-DEV; restore dev resources. No production deployment or publication.
+on a development Home Assistant host; restore dev resources. No production deployment or publication.
 
 Acceptance: existing Gen 1 tests pass; setup selects the correct backend;
 Gen 2 registration/discovery/status/control/notification paths tested;

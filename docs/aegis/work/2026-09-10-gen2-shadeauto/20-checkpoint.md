@@ -5,8 +5,7 @@ The protocol import, generation selection, compatibility corrections, regression
 coverage, documentation and DEV runtime validation are complete.
 
 Evidence: [verification](90-evidence.md). All required local checks passed.
-DEV103 was restored to `pre-norman-gen2-20260910` and verified stopped; BETA104
-remained stopped. Production, releases and GitHub Actions were untouched.
+The development instance was restored to `pre-norman-gen2-20260910`. Production, releases and GitHub Actions were untouched.
 
 The user subsequently authorized final testing, documentation cleanup and merging
 to main. Publication will use a protected-branch PR after local gates pass.

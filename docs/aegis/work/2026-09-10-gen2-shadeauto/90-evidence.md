@@ -25,7 +25,7 @@ or production installation is part of this merge.
 | Gen 2 runtime fixture | Real local HTTP registration, discovery, status, two-rail control, nudge, reload and push updates passed |
 | Runtime logs | No Norman errors or traceback; normal custom-integration warning only |
 
-The HA lanes ran in isolated containers on HAOS-DEV using the existing test
+The HA lanes ran in isolated containers on a development Home Assistant host using the existing test
 runtimes. The Gen 2 runtime check used a loopback-only aiohttp hub fixture and the
 real running HA config-flow and service APIs. Its entry was removed after each
 run. Gen 1 control, room/profile behavior, batteries, options and migration remain
@@ -37,9 +37,8 @@ Local commands: `ruff check .`, `ruff format --check .`,
 Linux HA commands follow `.github/workflows/tests.yml`, including strict MyPy,
 HA tests and all existing coverage floors. No GitHub Actions jobs were triggered.
 
-Cleanup: all seven task containers removed; DEV gracefully shut down, pre-change
-snapshot restored, and original stopped state verified. BETA remained stopped. The private home operations record retains the rollback
-anchor and local diagnostic artifact locations.
+Cleanup: all seven task containers removed; the development instance was restored to its
+pre-change snapshot and original state.
 
 ## Documentation and merge follow-up
 
@@ -54,5 +53,5 @@ Final 0.4.0 merge qualification repeated the 117-unit/19-subtest suite, all thre
 152-test HA lanes, strict typing, coverage floors, Ruff and Hassfest. All 25
 installed files matched the final candidate, all 32 Gen 1 entities remained
 available with unchanged settings/identities, and ShadeAuto HTTP fixture controls,
-reload and pushed updates passed. DEV was gracefully shut down, restored to
-`pre-norman-merge-20260910` and verified stopped; BETA remained stopped.
+reload and pushed updates passed. The development instance was restored to
+`pre-norman-merge-20260910` afterwards.

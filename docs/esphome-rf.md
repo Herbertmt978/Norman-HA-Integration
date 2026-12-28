@@ -126,7 +126,7 @@ office movement and a lounge transport error. A later five-second-separated
 room sequence completed successfully in HA but closed only four of five office
 sections and two of four lounge panels. Its Open left two office sections
 closed; individual Opens restored them. A five-second gap is therefore not a
-demonstrated fix. The sunrise/sunset migration was initially held for that reason.
+demonstrated fix.
 
 Bridge 0.10.0 owns automatic command repeats: at most two extra identical
 bursts, two seconds after each successful completion, with a60-second expiry and no additional
@@ -142,16 +142,13 @@ The manual diagnostic added in 0.9.1 remains available and shares the same
 repeat budget. These covers send one command; they don't add a second retry
 loop. See the [firmware policy](https://github.com/Herbertmt978/norman-rf-bridge/blob/main/docs/commissioning.md#automatic-command-repeats).
 
-At the owner's request, the existing office/lounge sunrise/sunset automation
-was subsequently migrated and enabled using the two local ESP room covers.
-The sun triggers are unchanged. As verified on 13 October 2026, the lounge action follows 25 seconds after
-the office action completes, with three later passes five minutes apart. There
-is no Home Assistant startup trigger. The previous hub configuration is backed up.
-Norman phone-app schedules are unchanged and must be disabled separately if
-they conflict. This is an explicit choice to use the experimental controls,
-not a whole-house reliability pass: the automatic-repeat trial reached 4/4
-lounge panels closed but still missed one of five office sections. Both rooms
-were reopened. The earlier downstairs transmitter fault remains unexplained.
+A Home Assistant automation can call these covers, including from sun triggers.
+If one automation moves two rooms, leave a gap after the first room's action
+completes, and consider later repeat passes. Norman phone-app schedules must be
+disabled separately if they conflict. These controls are still experimental:
+the automatic-repeat trial reached 4/4 lounge panels closed but still missed
+one of five office sections. Both rooms were reopened. An earlier transmitter
+fault remains unexplained.
 
 The room-selection candidate passed230 tests in minimum, pinned and cached
 latest HA harnesses, plus117 unit tests; combined coverage98%, config-flow100%,
