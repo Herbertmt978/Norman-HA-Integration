@@ -11,7 +11,7 @@ from physical state until acknowledged or a bounded 30-second timeout expires.
 The existing protocol-to-model boundary validates all four position fields.
 The notification reader distinguishes its own lifetime expiry from transport timeouts.
 
-Validation on HAOS-DEV103, using existing isolated test environments:
+Validation on a development Home Assistant host, using existing isolated test environments:
 
 - 188 HA tests on each of HA 2024.11.0, 2026.7.1 and 2026.9.1.
 - 117 unit tests plus 19 subtests; Ruff lint and format checks passed.
@@ -22,6 +22,5 @@ Validation on HAOS-DEV103, using existing isolated test environments:
   transport timeouts and scheduled rotation.
 
 No physical movement or production deployment was performed. Gen 1 source is
-unchanged. DEV began stopped and was snapshotted before testing; lifecycle completion
-is recorded in the private home architecture map. Gen 2 hardware provenance remains
+unchanged. Gen 2 hardware provenance remains
 upstream SmartDrape testing; these corrections have automated HA validation.
