@@ -3,6 +3,7 @@
 import asyncio
 from copy import deepcopy
 import json
+import re
 from unittest.mock import patch
 
 from homeassistant.core import SupportsResponse
@@ -30,13 +31,19 @@ TARGETS = [
     for i in range(3)
 ]
 FAST = patch("custom_components.norman_gen1.rf.STATUS_POLL_SECONDS", 0)
+REPORTS_REQUESTS = pytest.mark.parametrize(
+    "bridge", [True], ids=["fw-0.12.3"], indirect=True
+)
 
 
 class Bridge:
     """Mutable protocol 4 bridge with scriptable per-slot outcomes."""
 
-    def __init__(self) -> None:
+    def __init__(self, reports_requests: bool) -> None:
         """Start idle with four commands since boot."""
+        self.reports_requests = reports_requests  # Firmware 0.12.3 and later.
+        self.requests: list[dict] = []
+        self.request_id = ""  # Of the last accepted command, as in the firmware.
         self.sequence = 4
         self.completed = 4
         self.result = "complete_not_acknowledged"
@@ -45,22 +52,48 @@ class Bridge:
         self.reject: set[int] = set()  # Never accepted.
         self.fail: set[int] = set()  # Accepted, radio reports failure.
         self.status_down = False
+        self.busy_reads = 0  # Status reads that still show the last burst running.
 
     def status(self) -> dict:
         """Report protocol 4 status, or fail while the API is stalled."""
         if self.status_down:
             raise HomeAssistantError("Transient API stall")
+        busy = self.busy_reads > 0
+        self.busy_reads -= busy
         return {
             "protocol_version": 4,
             "batch_capacity": 8,
             "ready": True,
             "targets": deepcopy(TARGETS),
             "sequential_rooms": True,
-            "command_active": False,
+            "command_active": busy,
             "command_sequence": self.sequence,
-            "completed_sequence": self.completed,
-            "command_result": self.result,
+            "completed_sequence": self.completed - busy,
+            "command_result": "command_active" if busy else self.result,
+            **(
+                {"command_request_id": self.request_id} if self.reports_requests else {}
+            ),
         }
+
+    def receive(self, request: dict) -> None:
+        """Parse one request; firmware before 0.12.3 refuses any extra key."""
+        self.requests.append(request)
+        allowed = {"slots", "positions", "profile_ids"}
+        if self.reports_requests:
+            allowed.add("request_id")
+        request_id = request.get("request_id", "unnamed")
+        if not set(request) <= allowed or not re.fullmatch(
+            "[0-9a-z]{1,32}", request_id
+        ):
+            raise HomeAssistantError("Batch rejected")
+        self.command(request["slots"])
+
+    def other_client(self) -> None:
+        """Complete a command sent by something other than this integration."""
+        self.sequence += 1
+        self.completed = self.sequence
+        self.result = "complete_not_acknowledged"
+        self.request_id = ""
 
     def command(self, slots: list[int]) -> None:
         """Run one single-target command with the scripted outcome."""
@@ -70,6 +103,7 @@ class Bridge:
             raise HomeAssistantError("Target unavailable or busy")
         self.sequence += 1
         self.completed = self.sequence
+        self.request_id = self.requests[-1].get("request_id", "")
         failed = slot in self.fail
         self.result = "radio_tx_failed" if failed else "complete_not_acknowledged"
         if slot in self.lose:
@@ -78,16 +112,16 @@ class Bridge:
             raise HomeAssistantError("Radio burst failed; shutter state unknown")
 
 
-@pytest.fixture
-def bridge(hass):
+@pytest.fixture(params=[False, True], ids=["fw-0.12.2", "fw-0.12.3"])
+def bridge(hass, request):
     """Register status and single-target actions; no radio is touched."""
-    fake = Bridge()
+    fake = Bridge(request.param)
 
     async def read(call):
         return fake.status()
 
     async def command(call):
-        fake.command(json.loads(call.data["targets_json"])["slots"])
+        fake.receive(json.loads(call.data["targets_json"]))
 
     hass.services.async_register(
         "esphome",
@@ -123,6 +157,12 @@ async def test_room_sends_each_section_separately(hass, bridge):
         await rf.send(rf.targets[:2], True)
     assert bridge.calls == [[0], [1]]
     assert rf.intents == {0: True, 1: True, 2: None}
+    sent = [request.get("request_id") for request in bridge.requests]
+    if bridge.reports_requests:
+        assert all(sent)
+        assert len(set(sent)) == 2
+    else:
+        assert sent == [None, None]
     await rf.async_shutdown()
 
 
@@ -183,14 +223,107 @@ async def test_superseded_sequence_is_uncertain(hass, bridge):
             original(slots)
         finally:
             if slots == [0]:
-                bridge.sequence += 1  # Someone else's command ran meanwhile.
-                bridge.completed = bridge.sequence
+                bridge.other_client()
 
     bridge.command = interleaved
     with FAST, pytest.raises(HomeAssistantError, match="Panel 0 is uncertain"):
         await rf.send(rf.targets[:2], True)
     assert bridge.calls == [[0], [1]]
     assert rf.intents == {0: None, 1: True, 2: None}
+    await rf.async_shutdown()
+
+
+@REPORTS_REQUESTS
+async def test_other_command_before_room_does_not_confirm_rejection(hass, bridge):
+    """An earlier section's burst must not stand in for a rejected one."""
+    rf = coordinator(hass)
+    rf.intents.update({0: False, 1: False, 2: True})
+    bridge.reject = {1}
+    original = bridge.command
+
+    def interleaved(slots):
+        if slots == [0]:
+            bridge.other_client()  # After the room's status read.
+        original(slots)
+
+    bridge.command = interleaved
+    with FAST, pytest.raises(HomeAssistantError, match="Panel 1 was not sent"):
+        await rf.send(rf.targets[:2], True)
+    assert bridge.calls == [[0], [1]]
+    assert rf.intents == {0: True, 1: False, 2: True}
+    await rf.async_shutdown()
+
+
+@REPORTS_REQUESTS
+@pytest.mark.parametrize("busy", [0, 1])
+async def test_other_command_making_bridge_busy_is_not_confirmation(hass, bridge, busy):
+    """The command that got a section refused must not be taken for it."""
+    rf = coordinator(hass)
+    rf.intents.update({0: False, 1: False, 2: True})
+    bridge.reject = {busy}
+    original = bridge.command
+
+    def interleaved(slots):
+        if slots == [busy]:
+            bridge.other_client()
+            bridge.busy_reads = 2  # Its burst is why this section is refused.
+        original(slots)
+
+    bridge.command = interleaved
+    with FAST, pytest.raises(HomeAssistantError, match=f"Panel {busy} is uncertain"):
+        await rf.send(rf.targets[:2], True)
+    assert bridge.calls == [[0], [1]]
+    assert bridge.busy_reads == 0
+    assert rf.intents == {0: True, 1: True, 2: True, busy: None}
+    await rf.async_shutdown()
+
+
+@REPORTS_REQUESTS
+async def test_lost_reply_is_confirmed_after_another_command(hass, bridge):
+    """The request ID still finds this section when the sequence has moved on."""
+    rf = coordinator(hass)
+    bridge.lose = {0}
+    original = bridge.command
+
+    def interleaved(slots):
+        if slots == [0]:
+            bridge.other_client()
+        original(slots)
+
+    bridge.command = interleaved
+    with FAST:
+        await rf.send(rf.targets[:2], True)
+    assert bridge.calls == [[0], [1]]
+    assert rf.intents == {0: True, 1: True, 2: None}
+    await rf.async_shutdown()
+
+
+@REPORTS_REQUESTS
+@pytest.mark.parametrize("commands_since_boot", [0, 1, 4])
+async def test_bridge_restart_after_accepting_is_uncertain(
+    hass, bridge, commands_since_boot
+):
+    """A restart clears the record, so the section can't be called unsent."""
+    rf = coordinator(hass)
+    bridge.sequence = bridge.completed = commands_since_boot
+    rf.intents.update({0: False, 1: False, 2: True})
+    bridge.lose = {0}
+    original = bridge.command
+
+    def restart(slots):
+        try:
+            original(slots)
+        finally:
+            if slots == [0]:
+                bridge.sequence = bridge.completed = 0
+                bridge.result = "none_since_boot"
+                bridge.request_id = ""
+
+    bridge.command = restart
+    with FAST, pytest.raises(HomeAssistantError, match="Panel 0 is uncertain"):
+        await rf.send(rf.targets[:2], True)
+    assert bridge.calls == [[0], [1]]
+    assert rf.intents == {0: None, 1: True, 2: True}
     await rf.async_shutdown()
 
 
@@ -354,6 +487,7 @@ async def test_cancellation_during_recovery_marks_section_uncertain(hass, bridge
         {"completed_sequence": 9, "command_sequence": 5},
         {"completed_sequence": -1},
         {"command_result": 3},
+        {"command_request_id": 3},
     ],
 )
 async def test_malformed_protocol4_status_rejected(hass, bridge, change):

@@ -7,12 +7,13 @@ Successful bursts are command intents, never physical shutter acknowledgments.
 from __future__ import annotations
 
 import asyncio
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import timedelta
 import hashlib
 import json
 import logging
 import re
+import secrets
 from time import monotonic
 from typing import Any, cast
 
@@ -73,6 +74,9 @@ class RFStatus:
     command_sequence: int = 0
     completed_sequence: int = 0
     command_result: str = ""
+    # ID sent with the last command the bridge accepted, or empty if it had none.
+    # None means the firmware (before 0.12.3) doesn't report one.
+    request_id: str | None = None
 
 
 def parse_targets(value: Any) -> tuple[RFTarget, ...]:
@@ -172,11 +176,13 @@ async def read_status(
     sequence = result.get("command_sequence", 0)
     completed = result.get("completed_sequence", 0)
     outcome = result.get("command_result", "")
+    request_id = result.get("command_request_id")
     if (
         type(active) is not bool
         or type(sequence) is not int
         or type(completed) is not int
         or not isinstance(outcome, str)
+        or not isinstance(request_id, str | None)
         or (
             protocol == 4
             and (
@@ -198,6 +204,7 @@ async def read_status(
         sequence,
         completed,
         outcome,
+        request_id,
     )
     _LOGGER.debug(
         "RF %s completed after %.2fs for bridge %s",
@@ -206,6 +213,27 @@ async def read_status(
         prefix,
     )
     return status
+
+
+def judge_request(latest: RFStatus, status: RFStatus, request_id: str) -> bool | None:
+    """Judge a request from an idle bridge: True sent, False not sent, None uncertain.
+
+    A sequence alone can't confirm a section: another client's command takes the
+    next number too, and is often why the bridge refused this one as busy.
+    """
+    if status.request_id == request_id:
+        done = (
+            status.completed_sequence == status.command_sequence
+            and status.command_result == "complete_not_acknowledged"
+        )
+        return True if done else None
+    # Not sent only if the bridge still shows the same last command. With no ID to
+    # compare, a zero sequence could also be a bridge that has just restarted.
+    unchanged = status.request_id == latest.request_id and (
+        bool(status.request_id)
+        or 0 < status.command_sequence == latest.command_sequence
+    )
+    return False if unchanged else None
 
 
 def binding_data(status: RFStatus, rooms: list[str]) -> list[dict[str, Any]]:
@@ -295,8 +323,8 @@ class RFCoordinator(DataUpdateCoordinator[RFStatus]):
         or bridge-paced) intermittently left panels unmoved, as the hub's room
         broadcast did. Separate single-section commands moved every panel in
         camera trials, matching the hub's paced room path. With protocol 4, a
-        lost action reply is checked against the bridge's command sequence and
-        result, and the remaining sections are still sent.
+        failed action is checked against the bridge's record of its last command,
+        and the remaining sections are still sent.
         """
         if (
             not targets
@@ -319,11 +347,11 @@ class RFCoordinator(DataUpdateCoordinator[RFStatus]):
                 for index, target in enumerate(targets):
                     await self._send_one(target, closed, len(targets) - index - 1)
                 return
-            expected = status.command_sequence + 1
+            latest = status
             problems: list[str] = []
             for index, target in enumerate(targets):
-                outcome, last = await self._send_confirmed(target, closed, expected)
-                if last is None:
+                outcome, seen = await self._send_confirmed(target, closed, latest)
+                if seen is None:
                     unsent = len(targets) - index - 1
                     later = (
                         f"; {unsent} later section(s) were not sent" if unsent else ""
@@ -336,7 +364,7 @@ class RFCoordinator(DataUpdateCoordinator[RFStatus]):
                     problems.append(f"{target.name} was not sent")
                 elif outcome is None:
                     problems.append(f"{target.name} is uncertain")
-                expected = last + 1
+                latest = seen
             if problems:
                 raise HomeAssistantError(
                     f"RF command finished with {len(problems)} of {len(targets)} "
@@ -344,8 +372,12 @@ class RFCoordinator(DataUpdateCoordinator[RFStatus]):
                     "No automatic retry."
                 )
 
-    async def _call_target(self, target: RFTarget, closed: bool) -> None:
+    async def _call_target(
+        self, target: RFTarget, closed: bool, request_id: str | None = None
+    ) -> None:
         """Run one single-target action; firmware reserves the code before RF."""
+        # Firmware before 0.12.3 refuses a request with any extra key.
+        extra = {} if request_id is None else {"request_id": request_id}
         async with asyncio.timeout(RF_REQUEST_TIMEOUT_SECONDS):
             await self.hass.services.async_call(
                 "esphome",
@@ -360,6 +392,7 @@ class RFCoordinator(DataUpdateCoordinator[RFStatus]):
                                 if closed
                                 else target.open_position
                             ],
+                            **extra,
                         },
                         separators=(",", ":"),
                     ),
@@ -368,16 +401,18 @@ class RFCoordinator(DataUpdateCoordinator[RFStatus]):
             )
 
     async def _send_confirmed(
-        self, target: RFTarget, closed: bool, expected: int
-    ) -> tuple[bool | None, int | None]:
+        self, target: RFTarget, closed: bool, latest: RFStatus
+    ) -> tuple[bool | None, RFStatus | None]:
         """Protocol 4 section: True sent, False not sent, None uncertain.
 
-        Also returns the bridge's latest command sequence, or None when the
-        bridge could not be reached after a lost reply.
+        `latest` holds the last command the bridge is known to have accepted.
+        Also returns its replacement, or None when the bridge could not be
+        reached after a lost reply.
         """
         started = monotonic()
+        request_id = None if latest.request_id is None else secrets.token_hex(8)
         try:
-            await self._call_target(target, closed)
+            await self._call_target(target, closed, request_id)
         except asyncio.CancelledError:
             self.intents[target.slot] = None
             self.async_update_listeners()
@@ -393,7 +428,7 @@ class RFCoordinator(DataUpdateCoordinator[RFStatus]):
                 str(err).strip() or "no response",
             )
             try:
-                outcome, last = await self._recover(expected)
+                outcome, seen = await self._recover(latest, request_id)
             except asyncio.CancelledError:
                 self.intents[target.slot] = None
                 self.async_update_listeners()
@@ -404,17 +439,25 @@ class RFCoordinator(DataUpdateCoordinator[RFStatus]):
                 self.intents[target.slot] = None
             self.async_update_listeners()
             await asyncio.sleep(0.3)
-            return outcome, last
+            return outcome, seen
         self.intents[target.slot] = closed
         self.async_update_listeners()
         # Hold the shared lock through firmware's250ms cooldown.
         await asyncio.sleep(0.3)
-        return True, expected
+        # The sequence is a minimum: another client may have added to it.
+        return True, replace(
+            latest,
+            command_sequence=latest.command_sequence + 1,
+            request_id=request_id,
+        )
 
-    async def _recover(self, expected: int) -> tuple[bool | None, int | None]:
-        """Read status until the bridge shows whether sequence `expected` ran."""
+    async def _recover(
+        self, latest: RFStatus, request_id: str | None
+    ) -> tuple[bool | None, RFStatus | None]:
+        """Read status until the bridge shows whether the section ran."""
         deadline = monotonic() + LOST_REPLY_RECOVERY_SECONDS
-        seen: int | None = None
+        expected = latest.command_sequence + 1
+        seen: RFStatus | None = None
         while True:
             try:
                 status = await read_status(
@@ -423,8 +466,10 @@ class RFCoordinator(DataUpdateCoordinator[RFStatus]):
             except HomeAssistantError as err:
                 _LOGGER.debug("%s; still checking the lost reply", err)
             else:
-                seen = status.command_sequence
+                seen = status
                 if not status.command_active:
+                    if request_id is not None:
+                        return judge_request(latest, status, request_id), seen
                     if status.command_sequence < expected:
                         return False, seen  # Never accepted, so nothing was sent.
                     if status.completed_sequence >= expected:

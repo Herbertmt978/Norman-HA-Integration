@@ -85,6 +85,20 @@ bridge's command sequence and result: a completed burst counts as sent, an
 unaccepted command is reported as not sent, otherwise the section is uncertain,
 and the remaining sections are still sent. This is not a guessed room-wide packet.
 
+Firmware 0.12.3 and later also keeps a request ID that Home Assistant puts in
+each command. After a failed command, the section counts as sent only if the
+bridge's record names that command and its burst completed. If the record shows
+that the bridge has accepted nothing since the previous section, this one was not
+sent. If it holds another client's command, or the bridge has restarted, the
+section is uncertain.
+
+Firmware 0.12.0 to 0.12.2 has only the command sequence, which every client's
+commands share. If another client commands the bridge while a room is being sent,
+a section the bridge refuses can still be recorded as sent on that firmware. This
+integration queues its own commands, and remotes and the relay don't change the
+sequence, so it takes something else using the bridge's ESPHome actions or its
+**RF open** and **RF close** buttons, including from the same Home Assistant.
+
 Earlier versions sent a room as one firmware batch that interleaved every
 section's packets. That intermittently left sections unmoved even though their
 frames were on air, as the hub's own room-wide broadcast did. On 13 October 2026

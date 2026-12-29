@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Experimental RF bridge: when a section's command fails, count it as sent only if the bridge's own record names that exact command. Before, if another client commanded the same bridge while a room was being sent, a section the bridge refused could be recorded as sent. This needs bridge firmware 0.12.3; earlier firmware works as before and keeps that limit.
+
 ## 0.5.1 — 29 December 2026
 
 - Promote the v0.5.1 RF betas to stable. Only the experimental ESPHome RF bridge uses these changes:
