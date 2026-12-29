@@ -10,6 +10,8 @@ from homeassistant.const import (
     ATTR_DEVICE_CLASS,
     ATTR_FRIENDLY_NAME,
     ATTR_UNIT_OF_MEASUREMENT,
+    MAJOR_VERSION,
+    MINOR_VERSION,
     PERCENTAGE,
     STATE_UNAVAILABLE,
     STATE_UNKNOWN,
@@ -122,7 +124,10 @@ async def test_physical_windows_create_room_battery_diagnostics(
         "hub-1_window_12_battery": (
             "100",
             "Left panel motor 2 battery",
-            "Favourite motor battery",
+            # HA 2026.11 and later put the device name before a custom name too.
+            "Living room Favourite motor battery"
+            if (MAJOR_VERSION, MINOR_VERSION) >= (2026, 11)
+            else "Favourite motor battery",
         ),
     }
     for unique_id, (value, name, friendly_name) in expected.items():

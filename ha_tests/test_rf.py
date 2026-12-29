@@ -13,7 +13,6 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.update_coordinator import UpdateFailed
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.norman_gen1.config_flow import ConfigFlow
 from custom_components.norman_gen1.const import DOMAIN
@@ -26,6 +25,8 @@ from custom_components.norman_gen1.rf import (
     parse_targets,
     read_status,
 )
+
+from .harness import MockConfigEntry
 
 pytestmark = pytest.mark.usefixtures("enable_custom_integrations")
 PREFIX = "test_rf_bridge"

@@ -12,7 +12,6 @@ from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 import voluptuous as vol
 
 from custom_components.norman_gen1.const import DOMAIN
@@ -25,6 +24,8 @@ from custom_components.norman_gen1.gen2.api import (
 )
 from custom_components.norman_gen1.gen2.coordinator import NormanCoordinator
 from custom_components.norman_gen1.gen2.cover import NormanBlind
+
+from .harness import MockConfigEntry
 
 pytestmark = pytest.mark.usefixtures("enable_custom_integrations")
 

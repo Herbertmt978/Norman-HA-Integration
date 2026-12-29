@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
-from typing import cast
+from typing import Any
 
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.device_registry import DeviceInfo
 
 from .api import NormanGen1Api, NormanRoom
@@ -47,20 +49,36 @@ def room_device_info(
 ) -> DeviceInfo:
     """Return one logical room device routed through the Norman hub."""
     room_name = clean_label(room.name)
-    info = DeviceInfo(
+    # Type definitions differ across the supported HA versions.
+    hub_link: dict[str, Any]
+    if _SUPPORTS_VIA_DEVICE_ID:
+        if hub_device_id is None:
+            raise ValueError("Register the Norman hub before creating room devices")
+        hub_link = {"via_device_id": hub_device_id}
+    else:
+        # HA 2024.11 through 2026.7 accepts only the identifier-based field.
+        # Keep this compatibility branch until the minimum supported HA moves.
+        hub_link = {"via_device": hub_device_identifier(api.hub_id)}
+    return DeviceInfo(
         identifiers={room_device_identifier(api.hub_id, room.id)},
         name=room_name,
         manufacturer=MANUFACTURER,
         model="Room",
         suggested_area=room_name,
+        **hub_link,
     )
-    if _SUPPORTS_VIA_DEVICE_ID:
-        if hub_device_id is None:
-            raise ValueError("Register the Norman hub before creating room devices")
-        # Type definitions differ across the supported HA versions.
-        info.update(cast(DeviceInfo, {"via_device_id": hub_device_id}))
-    else:
-        # HA 2024.11 through 2026.7 accepts only the identifier-based field.
-        # Keep this compatibility branch until the minimum supported HA moves.
-        info.update(cast(DeviceInfo, {"via_device": hub_device_identifier(api.hub_id)}))
-    return info
+
+
+@callback
+def async_register_device(
+    hass: HomeAssistant, entry_id: str, info: DeviceInfo
+) -> dr.DeviceEntry:
+    """Create or update a device on every supported Home Assistant version."""
+    registry = dr.async_get(hass)
+    if hasattr(registry, "async_get_or_create_from_info"):
+        return registry.async_get_or_create_from_info(
+            config_entry_id=entry_id, device_info=info
+        )
+    # Before HA 2026.11, DeviceInfo is a dictionary and the registry takes its
+    # fields as arguments.
+    return registry.async_get_or_create(config_entry_id=entry_id, **info)

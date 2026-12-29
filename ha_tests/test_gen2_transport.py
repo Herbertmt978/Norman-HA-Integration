@@ -13,13 +13,13 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.norman_gen1.const import DOMAIN
 from custom_components.norman_gen1.gen2 import api as api_module
 from custom_components.norman_gen1.gen2.api import NormanApiClient, NormanApiError
 
 from . import test_gen2
+from .harness import MockConfigEntry
 
 pytestmark = pytest.mark.usefixtures("enable_custom_integrations")
 

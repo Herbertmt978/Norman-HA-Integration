@@ -11,7 +11,6 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 from homeassistant.util.yaml import load_yaml
 import pytest
-from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
 from custom_components.norman_gen1.const import DOMAIN
 from custom_components.norman_gen1.gen2 import coordinator as coordinator_module
@@ -20,6 +19,7 @@ from custom_components.norman_gen1.gen2.room import NormanRoomCover
 from custom_components.norman_gen1.gen2.sensor import NormanBatteryReading
 
 from . import test_gen2, test_gen2_transport
+from .harness import async_fire_time_changed
 
 shadeauto = test_gen2.shadeauto
 shadeauto_transport = test_gen2_transport.shadeauto_transport

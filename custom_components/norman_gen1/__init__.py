@@ -23,7 +23,7 @@ from .const import (
     PLATFORMS,
 )
 from .coordinator import NormanConfigEntry, NormanDataUpdateCoordinator
-from .device import hub_device_info
+from .device import async_register_device, hub_device_info
 from .profiles import migrate_legacy_profile_options
 from .session import async_create_norman_session
 
@@ -64,10 +64,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: NormanConfigEntry) -> bo
         hass.config_entries.async_update_entry(entry, unique_id=api.hub_id)
     api.pin_hub_id(api.hub_id)
     _migrate_profile_options(hass, entry, coordinator)
-    hub_device = dr.async_get(hass).async_get_or_create(
-        config_entry_id=entry.entry_id,
-        **hub_device_info(api),
-    )
+    hub_device = async_register_device(hass, entry.entry_id, hub_device_info(api))
     coordinator.hub_device_id = hub_device.id
 
     _LOGGER.info(

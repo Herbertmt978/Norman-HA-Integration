@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Describe installation through the Home Assistant Marketplace, which replaced HACS in Home Assistant 2026.11. HACS is still covered for older versions.
+- Add `categories` (`blinds_curtains`) and `connectivity` (`esphome`, `network`) to the manifest.
+- Register devices without the dictionary form of `DeviceInfo`, which Home Assistant 2026.12 deprecates and 2027.12 removes.
+
 ## 0.5.0 — 13 October 2026
 
 - Promote the v0.5.0 betas to stable: Gen 2 room covers, paced Gen 2 control requests with distinct identifiers, numeric-string room IDs, bottom-only shade support and Gen 1 login retries. See the [release notes](releases/v0.5.0.md).

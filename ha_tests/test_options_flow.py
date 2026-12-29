@@ -5,7 +5,6 @@ from __future__ import annotations
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.norman_gen1.config_flow import (
     _stored_simultaneous_rooms,
@@ -24,6 +23,8 @@ from custom_components.norman_gen1.const import (
     CONF_TILT_OPEN_TARGETS,
     DOMAIN,
 )
+
+from .harness import MockConfigEntry
 
 pytestmark = pytest.mark.usefixtures("enable_custom_integrations")
 
