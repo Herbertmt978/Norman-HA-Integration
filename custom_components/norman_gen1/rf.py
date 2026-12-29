@@ -35,6 +35,14 @@ RF = "esphome_rf"
 CONF_BRIDGE = "bridge"
 CONF_TARGETS = "targets"
 RF_REQUEST_TIMEOUT_SECONDS = 12.0
+# Protocol 4 status lets a lost action reply be checked against the bridge's
+# own record of the burst instead of abandoning the rest of the room.
+LOST_REPLY_RECOVERY_SECONDS = 20.0
+STATUS_POLL_SECONDS = 2.0
+# The bridge API occasionally misses a reply while its radio is busy. Keep the
+# last good inventory through this many consecutive failed polls so covers do
+# not briefly turn unavailable (HA skips actions for unavailable entities).
+RETAINED_FAILED_POLLS = 2
 _LOGGER = logging.getLogger(__name__)
 _PREFIX = re.compile(r"[a-z0-9_]+\Z")
 _FINGERPRINT = re.compile(r"[a-f0-9]{16}\Z")
@@ -60,6 +68,11 @@ class RFStatus:
 
     ready: bool
     targets: tuple[RFTarget, ...]
+    protocol: int = 3
+    command_active: bool = False
+    command_sequence: int = 0
+    completed_sequence: int = 0
+    command_result: str = ""
 
 
 def parse_targets(value: Any) -> tuple[RFTarget, ...]:
@@ -148,13 +161,44 @@ async def read_status(
     if (
         not isinstance(result, dict)
         or type(result.get("protocol_version")) is not int
-        or result["protocol_version"] != 3
+        or result["protocol_version"] not in (3, 4)
         or type(result.get("batch_capacity")) is not int
         or result["batch_capacity"] != 8
         or type(result.get("ready")) is not bool
     ):
         raise HomeAssistantError("Unsupported or malformed ESPHome RF status")
-    status = RFStatus(cast(bool, result["ready"]), parse_targets(result.get("targets")))
+    protocol = cast(int, result["protocol_version"])
+    active = result.get("command_active", False)
+    sequence = result.get("command_sequence", 0)
+    completed = result.get("completed_sequence", 0)
+    outcome = result.get("command_result", "")
+    if (
+        type(active) is not bool
+        or type(sequence) is not int
+        or type(completed) is not int
+        or not isinstance(outcome, str)
+        or (
+            protocol == 4
+            and (
+                result.get("sequential_rooms") is not True
+                or "command_active" not in result
+                or "command_sequence" not in result
+                or "completed_sequence" not in result
+                or "command_result" not in result
+                or not 0 <= completed <= sequence
+            )
+        )
+    ):
+        raise HomeAssistantError("Unsupported or malformed ESPHome RF status")
+    status = RFStatus(
+        cast(bool, result["ready"]),
+        parse_targets(result.get("targets")),
+        protocol,
+        active,
+        sequence,
+        completed,
+        outcome,
+    )
     _LOGGER.debug(
         "RF %s completed after %.2fs for bridge %s",
         operation,
@@ -203,15 +247,27 @@ class RFCoordinator(DataUpdateCoordinator[RFStatus]):
         self.bridge: str = entry.data[CONF_BRIDGE]
         self.targets = parse_targets(entry.data.get(CONF_TARGETS))
         self._command_lock = asyncio.Lock()
+        self._failed_polls = 0
         self.intents: dict[int, bool | None] = {
             target.slot: None for target in self.targets
         }
 
     async def _async_update_data(self) -> RFStatus:
         try:
-            return await read_status(self.hass, self.bridge)
+            status = await read_status(self.hass, self.bridge)
         except (HomeAssistantError, TimeoutError) as err:
+            self._failed_polls += 1
+            if self.data is not None and self._failed_polls <= RETAINED_FAILED_POLLS:
+                _LOGGER.debug(
+                    "%s; keeping the last good inventory (%s of %s failed polls)",
+                    err,
+                    self._failed_polls,
+                    RETAINED_FAILED_POLLS,
+                )
+                return self.data
             raise UpdateFailed(str(err)) from err
+        self._failed_polls = 0
+        return status
 
     def usable(self, status: RFStatus, target: RFTarget) -> bool:
         """Do not let changed templates, room membership or direction retarget HA."""
@@ -233,12 +289,14 @@ class RFCoordinator(DataUpdateCoordinator[RFStatus]):
         )
 
     async def send(self, targets: tuple[RFTarget, ...], closed: bool) -> None:
-        """Send sections one at a time; never retry uncertainty.
+        """Send each section as its own command; never retry movement.
 
-        Multi-target firmware batches put several sections' frames on air
-        together and intermittently missed panels, as the hub's room broadcast
-        did. Sequential single-section bursts moved every lounge panel in
-        camera-observed trials, matching the hub's paced room commands.
+        Several sections' frames on air together (firmware batches, interleaved
+        or bridge-paced) intermittently left panels unmoved, as the hub's room
+        broadcast did. Separate single-section commands moved every panel in
+        camera trials, matching the hub's paced room path. With protocol 4, a
+        lost action reply is checked against the bridge's command sequence and
+        result, and the remaining sections are still sent.
         """
         if (
             not targets
@@ -257,38 +315,131 @@ class RFCoordinator(DataUpdateCoordinator[RFStatus]):
                 raise HomeAssistantError(
                     "RF target unavailable or commissioning changed"
                 )
+            if status.protocol < 4:
+                for index, target in enumerate(targets):
+                    await self._send_one(target, closed, len(targets) - index - 1)
+                return
+            expected = status.command_sequence + 1
+            problems: list[str] = []
             for index, target in enumerate(targets):
-                await self._send_one(target, closed, len(targets) - index - 1)
+                outcome, last = await self._send_confirmed(target, closed, expected)
+                if last is None:
+                    unsent = len(targets) - index - 1
+                    later = (
+                        f"; {unsent} later section(s) were not sent" if unsent else ""
+                    )
+                    raise HomeAssistantError(
+                        f"RF bridge unreachable after a lost reply; section "
+                        f"{target.name} is uncertain{later}. No automatic retry."
+                    )
+                if outcome is False:
+                    problems.append(f"{target.name} was not sent")
+                elif outcome is None:
+                    problems.append(f"{target.name} is uncertain")
+                expected = last + 1
+            if problems:
+                raise HomeAssistantError(
+                    f"RF command finished with {len(problems)} of {len(targets)} "
+                    f"section(s) unconfirmed: {'; '.join(problems)}. "
+                    "No automatic retry."
+                )
+
+    async def _call_target(self, target: RFTarget, closed: bool) -> None:
+        """Run one single-target action; firmware reserves the code before RF."""
+        async with asyncio.timeout(RF_REQUEST_TIMEOUT_SECONDS):
+            await self.hass.services.async_call(
+                "esphome",
+                f"{self.bridge}_rf_targets_command",
+                {
+                    "targets_json": json.dumps(
+                        {
+                            "slots": [target.slot],
+                            "profile_ids": [target.profile_id],
+                            "positions": [
+                                target.close_position
+                                if closed
+                                else target.open_position
+                            ],
+                        },
+                        separators=(",", ":"),
+                    ),
+                },
+                blocking=True,
+            )
+
+    async def _send_confirmed(
+        self, target: RFTarget, closed: bool, expected: int
+    ) -> tuple[bool | None, int | None]:
+        """Protocol 4 section: True sent, False not sent, None uncertain.
+
+        Also returns the bridge's latest command sequence, or None when the
+        bridge could not be reached after a lost reply.
+        """
+        started = monotonic()
+        try:
+            await self._call_target(target, closed)
+        except asyncio.CancelledError:
+            self.intents[target.slot] = None
+            self.async_update_listeners()
+            raise
+        except (HomeAssistantError, TimeoutError) as err:
+            _LOGGER.debug(
+                "RF reply for bridge %s slot %s failed after %.2fs (%s: %s); "
+                "checking the bridge's record",
+                self.bridge,
+                target.slot,
+                monotonic() - started,
+                type(err).__name__,
+                str(err).strip() or "no response",
+            )
+            outcome, last = await self._recover(expected)
+            if outcome is True:
+                self.intents[target.slot] = closed
+            elif outcome is None:
+                self.intents[target.slot] = None
+            self.async_update_listeners()
+            await asyncio.sleep(0.3)
+            return outcome, last
+        self.intents[target.slot] = closed
+        self.async_update_listeners()
+        # Hold the shared lock through firmware's250ms cooldown.
+        await asyncio.sleep(0.3)
+        return True, expected
+
+    async def _recover(self, expected: int) -> tuple[bool | None, int | None]:
+        """Read status until the bridge shows whether sequence `expected` ran."""
+        deadline = monotonic() + LOST_REPLY_RECOVERY_SECONDS
+        seen: int | None = None
+        while True:
+            try:
+                status = await read_status(
+                    self.hass, self.bridge, operation="lost-reply status"
+                )
+            except HomeAssistantError as err:
+                _LOGGER.debug("%s; still checking the lost reply", err)
+            else:
+                seen = status.command_sequence
+                if not status.command_active:
+                    if status.command_sequence < expected:
+                        return False, seen  # Never accepted, so nothing was sent.
+                    if status.completed_sequence >= expected:
+                        done = (
+                            status.completed_sequence == expected
+                            and status.command_result == "complete_not_acknowledged"
+                        )
+                        return (True if done else None), seen
+            if monotonic() >= deadline:
+                return None, seen
+            await asyncio.sleep(STATUS_POLL_SECONDS)
 
     async def _send_one(self, target: RFTarget, closed: bool, unsent: int) -> None:
-        """One section burst; a failure leaves later sections unsent and unchanged."""
+        """Protocol 3 section; a failure leaves later sections unsent."""
         started = monotonic()
         _LOGGER.debug(
             "RF command started for bridge %s slot %s", self.bridge, target.slot
         )
         try:
-            # Firmware preflights the identity and persists the counter before
-            # emitting the first packet.
-            async with asyncio.timeout(RF_REQUEST_TIMEOUT_SECONDS):
-                await self.hass.services.async_call(
-                    "esphome",
-                    f"{self.bridge}_rf_targets_command",
-                    {
-                        "targets_json": json.dumps(
-                            {
-                                "slots": [target.slot],
-                                "profile_ids": [target.profile_id],
-                                "positions": [
-                                    target.close_position
-                                    if closed
-                                    else target.open_position
-                                ],
-                            },
-                            separators=(",", ":"),
-                        ),
-                    },
-                    blocking=True,
-                )
+            await self._call_target(target, closed)
         except asyncio.CancelledError:
             _LOGGER.debug(
                 "RF command cancelled after %.2fs for bridge %s; "

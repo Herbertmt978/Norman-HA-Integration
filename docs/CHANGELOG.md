@@ -1,10 +1,30 @@
 # Changelog
 
-## Unreleased
+## 0.5.1 — 29 December 2026
 
-- Describe installation through the Home Assistant Marketplace, which replaced HACS in Home Assistant 2026.11. HACS is still covered for older versions.
-- Add `categories` (`blinds_curtains`) and `connectivity` (`esphome`, `network`) to the manifest.
+- Promote the v0.5.1 RF betas to stable. Only the experimental ESPHome RF bridge uses these changes:
+  - Accept the status of bridge firmware 0.12.0 and later (protocol 4), which v0.5.0 rejects.
+  - After a lost command reply, check the bridge's own record of the command and still send the room's remaining sections. The action then reports any section it could not confirm. Nothing is retried automatically.
+  - Keep RF covers available through two missed status checks in a row.
+- Offer Gen 2 covers with a single rail in the target picker of the `nudge_position` action, which listed only covers with a second rail.
 - Register devices without the dictionary form of `DeviceInfo`, which Home Assistant 2026.12 deprecates and 2027.12 removes.
+- Add `categories` (`blinds_curtains`) and `connectivity` (`esphome`, `network`) to the manifest.
+- Describe installation through the Home Assistant Marketplace, which replaced HACS in Home Assistant 2026.11. HACS is still covered for older versions.
+- See the [release notes](releases/v0.5.1.md).
+
+## 0.5.1b3 — 13 October 2026 (beta)
+
+- Keep the last good RF bridge inventory through two consecutive failed status polls, so a reply missed while the radio is busy no longer makes covers unavailable and silently skips automation actions.
+
+## 0.5.1b2 — 13 October 2026 (beta)
+
+- RF rooms are sent as separate section commands again: one bridge-run sequence (0.5.1b1) repeatedly missed a lounge panel that separate commands moved every time (32/32 in camera trials).
+- With protocol 4 bridges, a lost action reply is checked against the bridge's command sequence and result; confirmed bursts count as sent, unaccepted commands are reported as not sent, and the remaining sections are always attempted unless the bridge is unreachable.
+
+## 0.5.1b1 — 13 October 2026 (beta)
+
+- RF rooms on bridge firmware 0.12.0 (protocol 4) are sent as one command that the bridge paces section by section; HA polls the bridge for completion. API stalls can no longer cut a room short, and automatic repeats cover every section.
+- Older bridges keep one command per section. Gen 1 and Gen 2 hub behaviour is unchanged from v0.5.0.
 
 ## 0.5.0 — 13 October 2026
 
