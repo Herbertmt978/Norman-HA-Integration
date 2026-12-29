@@ -1,6 +1,6 @@
 # Home Assistant Core submission checklist
 
-This repository is the HACS/custom-integration track for Gen 1 and Gen 2 (ShadeAuto). A Core pull request should be prepared from current `home-assistant/core` development rather than copying HACS-only metadata unchanged.
+This repository is the custom integration, published through the Home Assistant Marketplace, for Gen 1 and Gen 2 (ShadeAuto). A Core pull request should be prepared from current `home-assistant/core` development rather than copying custom-integration metadata unchanged.
 
 ## Before opening the Core pull request
 
@@ -13,7 +13,7 @@ This repository is the HACS/custom-integration track for Gen 1 and Gen 2 (ShadeA
 
 ## Core-specific integration files
 
-- Remove HACS-only `version` and `issue_tracker` manifest fields.
+- Remove the `version` and `issue_tracker` manifest fields, which only custom integrations use.
 - Point `documentation` at the Home Assistant documentation page.
 - Use `ConfigEntry[Coordinator]`, `entry.runtime_data`, `config_entry=entry`, injected Home Assistant sessions, and current callback/result types.
 - Replace the custom integration's Home Assistant 2024.11 options-entry compatibility lookup with the current `self.config_entry` property.
@@ -37,7 +37,7 @@ This repository is the HACS/custom-integration track for Gen 1 and Gen 2 (ShadeA
 
 ## Gen 1 battery topology decision
 
-The HACS release creates one sensor per physical `getWindowInfo` record but attaches those sensors to the existing room device. Battery display names use the same room/level join as their commandable group cover; multiple physical motors behind one level receive translated motor numbers in the normalized hub slot order, with physical window ID as the fallback and entity identity. A change to a known motor's correlated label or motor number schedules one config-entry reload rather than mutating Home Assistant's private entity-name caches. This preserves the user-facing hub → room → controls layout while group covers remain the commandable units. Revisit this explicitly with Core reviewers: separate physical child devices may be more literal, but would fragment covers from their motor diagnostics and add one device per shutter. The sensor platform consumes the cover coordinator snapshot and must never introduce a second update coordinator or polling interval.
+The Marketplace release creates one sensor per physical `getWindowInfo` record but attaches those sensors to the existing room device. Battery display names use the same room/level join as their commandable group cover; multiple physical motors behind one level receive translated motor numbers in the normalized hub slot order, with physical window ID as the fallback and entity identity. A change to a known motor's correlated label or motor number schedules one config-entry reload rather than mutating Home Assistant's private entity-name caches. This preserves the user-facing hub → room → controls layout while group covers remain the commandable units. Revisit this explicitly with Core reviewers: separate physical child devices may be more literal, but would fragment covers from their motor diagnostics and add one device per shutter. The sensor platform consumes the cover coordinator snapshot and must never introduce a second update coordinator or polling interval.
 
 ## Command response decision
 

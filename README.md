@@ -6,12 +6,12 @@
 
 Local control for Norman Gen 1 and Gen 2 (ShadeAuto) shutter and blind hubs.
 
-[![HACS custom repository](https://img.shields.io/badge/HACS-Custom-41BDF5?logo=home-assistant&logoColor=white)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Herbertmt978&repository=Norman-HA-Integration&category=integration)
+[![Home Assistant Marketplace](https://img.shields.io/badge/Marketplace-Integration-41BDF5?logo=home-assistant&logoColor=white)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Herbertmt978&repository=Norman-HA-Integration&category=integration)
 [![Latest release](https://img.shields.io/github/v/release/Herbertmt978/Norman-HA-Integration?display_name=tag&sort=semver)](https://github.com/Herbertmt978/Norman-HA-Integration/releases/latest)
 [![Tests](https://github.com/Herbertmt978/Norman-HA-Integration/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/Herbertmt978/Norman-HA-Integration/actions/workflows/tests.yml)
 ![Home Assistant 2024.11+](https://img.shields.io/badge/Home%20Assistant-2024.11%2B-18BCF2?logo=home-assistant&logoColor=white)
 
-[![Open this repository in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Herbertmt978&repository=Norman-HA-Integration&category=integration)
+[![Open this repository in the Home Assistant Marketplace](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Herbertmt978&repository=Norman-HA-Integration&category=integration)
 
 [Install](#installation) · [Compare generations](#choose-your-generation) · [Automations](#automations) · [RF bridge preview](#experimental-rf-bridge) · [Limits](#network-and-hardware-limits) · [Development](#development-and-verification)
 
@@ -53,18 +53,22 @@ guide](docs/esphome-rf.md) before trying it.
 
 ## Installation
 
-Version **0.4.0** adds support for both generations. Install the latest release
-through HACS, or use the manual method below.
+Norman is in the Home Assistant Marketplace. Before Home Assistant 2026.11, use
+HACS instead, which must already be installed. There is also a manual method below.
+Both generations are supported from version **0.4.0**.
 
-1. In HACS, open **Custom repositories**.
-2. Add [Herbertmt978/Norman-HA-Integration](https://github.com/Herbertmt978/Norman-HA-Integration) with category **Integration**.
-3. Download **Norman**, then restart Home Assistant.
-4. Open **Settings > Devices & services > Add integration** and search for **Norman**.
-5. Choose **Gen 1** or **Gen 2 (ShadeAuto)**, then enter that hub's connection details.
+1. Open **Settings > Marketplace** (or HACS) and search for **Norman**, or use the
+   button at the top of this page. The button opens HACS on versions before 2026.11.
+2. Select **Install** (**Download** in HACS), then restart Home Assistant if asked.
+   HACS always needs a restart; the Marketplace needs one only after an update.
+3. Open **Settings > Devices & services > Add integration** and search for **Norman**.
+4. Choose **Gen 1** or **Gen 2 (ShadeAuto)**, then enter that hub's connection details.
+
+HACS downloads carry over to the Marketplace when you upgrade Home Assistant.
 
 For manual installation, download this repository and copy the complete
 `custom_components/norman_gen1` directory into Home Assistant's `custom_components`
-directory, then restart and follow steps 4–5.
+directory, then restart and follow steps 3–4.
 
 ### Gen 1 setup
 
@@ -125,7 +129,8 @@ integration checks that the new address belongs to the same hub. Generation is
 chosen when adding an entry; add a separate entry for a different-generation hub.
 
 Remove an entry from **Settings > Devices & services** to unload its entities
-and connections. Remove the HACS repository separately if no hubs use it.
+and connections. If no hubs use the integration, uninstall it in the Marketplace
+(or HACS) as well.
 
 ## Network and hardware limits
 

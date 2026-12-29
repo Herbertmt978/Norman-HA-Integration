@@ -2,7 +2,9 @@
 mypy_path = "typings"
 
 [tool.pytest.ini_options]
-addopts = "-ra"
+# Home Assistant 2026.11 and later need the respx plugin off, so their httpx
+# alias loads first. The HTTP mocks still work.
+addopts = "-ra -p no:respx"
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 pythonpath = ["."]

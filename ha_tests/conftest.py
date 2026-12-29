@@ -10,7 +10,6 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from homeassistant.const import CONF_HOST, CONF_PASSWORD
 from homeassistant.core import HomeAssistant
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.norman_gen1.api import NormanRoom, NormanWindow, UnexpectedHub
 from custom_components.norman_gen1.const import (
@@ -19,6 +18,8 @@ from custom_components.norman_gen1.const import (
     DEFAULT_PASSWORD,
     DOMAIN,
 )
+
+from .harness import MockConfigEntry
 
 
 def _default_rooms() -> list[NormanRoom]:

@@ -6,7 +6,6 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 from homeassistant.exceptions import HomeAssistantError
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.norman_gen1.const import DOMAIN
 from custom_components.norman_gen1.gen2 import coordinator as coordinator_module
@@ -17,6 +16,7 @@ from custom_components.norman_gen1.gen2.api import (
 from custom_components.norman_gen1.gen2.coordinator import NormanCoordinator
 
 from . import test_gen2_transport
+from .harness import MockConfigEntry
 from .test_gen2 import entry
 
 shadeauto_transport = test_gen2_transport.shadeauto_transport

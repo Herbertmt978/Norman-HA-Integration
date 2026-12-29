@@ -1,5 +1,5 @@
 ---
-name: HACS
+name: Marketplace
 
 "on":
   push:
@@ -15,7 +15,7 @@ jobs:
     name: HACS validation
     runs-on: ubuntu-latest
     steps:
-      - name: Validate with HACS
+      - name: Validate for the Marketplace
         uses: hacs/action@main
         with:
           category: integration

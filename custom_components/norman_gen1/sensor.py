@@ -9,14 +9,14 @@ from homeassistant.components.sensor import (
 )
 from homeassistant.const import PERCENTAGE, EntityCategory
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers import device_registry as dr, entity_registry as er
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .api import NormanGen1Api, NormanRoom, NormanWindow
 from .const import CONF_GENERATION, GEN2
 from .coordinator import NormanConfigEntry, NormanDataUpdateCoordinator
-from .device import room_device_info
+from .device import async_register_device, room_device_info
 from .helpers import BatteryMotorLabel, battery_motor_labels
 
 PARALLEL_UPDATES = 0
@@ -186,9 +186,11 @@ class NormanWindowBatterySensor(
         if window is not None and window.room_id != self._room_id:
             room = self.coordinator.data.rooms_by_id.get(window.room_id)
             if room is not None:
-                device = dr.async_get(self.hass).async_get_or_create(
-                    config_entry_id=self._entry.entry_id,
-                    **room_device_info(self._api, room, self.coordinator.hub_device_id),
+                device_info = room_device_info(
+                    self._api, room, self.coordinator.hub_device_id
+                )
+                device = async_register_device(
+                    self.hass, self._entry.entry_id, device_info
                 )
                 if self.entity_id is not None:
                     registry = er.async_get(self.hass)
@@ -201,8 +203,6 @@ class NormanWindowBatterySensor(
                             self.entity_id,
                             device_id=device.id,
                         )
-                self._attr_device_info = room_device_info(
-                    self._api, room, self.coordinator.hub_device_id
-                )
+                self._attr_device_info = device_info
                 self._room_id = room.id
         super()._handle_coordinator_update()

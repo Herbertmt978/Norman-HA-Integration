@@ -13,7 +13,6 @@ from homeassistant.helpers import (
 )
 from homeassistant.util import dt as dt_util
 import pytest
-from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
 from custom_components.norman_gen1.api import (
     CannotConnect,
@@ -34,6 +33,7 @@ from custom_components.norman_gen1.const import (
 )
 from custom_components.norman_gen1.device import room_device_info
 
+from .harness import async_fire_time_changed
 from .helpers import find_device
 
 pytestmark = pytest.mark.usefixtures("enable_custom_integrations")
@@ -92,8 +92,10 @@ async def test_setup_registers_entities_device_and_unloads(
             entry.runtime_data.data.rooms[0],
             entry.runtime_data.hub_device_id,
         )
-        assert info["via_device_id"] == hub_device.id
-        assert "via_device" not in info
+        # DeviceInfo is a dictionary before HA 2026.11 and a dataclass after.
+        fields = info.as_dict() if hasattr(info, "as_dict") else info
+        assert fields["via_device_id"] == hub_device.id
+        assert "via_device" not in fields
     living_room_area = ar.async_get(hass).async_get_area_by_name("Living room")
     assert living_room_area is not None
     assert room_device.area_id == living_room_area.id

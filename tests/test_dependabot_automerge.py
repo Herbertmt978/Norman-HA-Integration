@@ -248,6 +248,7 @@ class AutoMergePolicyTest(unittest.TestCase):
             "coverage",
             "pytest-cov",
             "voluptuous",
+            "pytest-homeassistant",
             "pytest-homeassistant-custom-component",
             "mypy",
             "josepy",
