@@ -6,6 +6,7 @@
   - Accept the status of bridge firmware 0.12.0 and later (protocol 4), which v0.5.0 rejects.
   - After a lost command reply, check the bridge's own record of the command and still send the room's remaining sections. The action then reports any section it could not confirm. Nothing is retried automatically.
   - Keep RF covers available through two missed status checks in a row.
+- Mark an RF section uncertain when its action is cancelled while a lost reply is being checked. It kept its earlier position before.
 - Offer Gen 2 covers with a single rail in the target picker of the `nudge_position` action, which listed only covers with a second rail.
 - Register devices without the dictionary form of `DeviceInfo`, which Home Assistant 2026.12 deprecates and 2027.12 removes.
 - Add `categories` (`blinds_curtains`) and `connectivity` (`esphome`, `network`) to the manifest.

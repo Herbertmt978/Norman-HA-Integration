@@ -392,7 +392,12 @@ class RFCoordinator(DataUpdateCoordinator[RFStatus]):
                 type(err).__name__,
                 str(err).strip() or "no response",
             )
-            outcome, last = await self._recover(expected)
+            try:
+                outcome, last = await self._recover(expected)
+            except asyncio.CancelledError:
+                self.intents[target.slot] = None
+                self.async_update_listeners()
+                raise
             if outcome is True:
                 self.intents[target.slot] = closed
             elif outcome is None:

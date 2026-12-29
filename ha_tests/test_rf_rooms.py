@@ -318,6 +318,32 @@ async def test_cancellation_marks_current_section_uncertain(hass, bridge):
     await rf.async_shutdown()
 
 
+async def test_cancellation_during_recovery_marks_section_uncertain(hass, bridge):
+    """Cancelling while a lost reply is checked must not keep the old state."""
+    rf = coordinator(hass)
+    rf.intents.update({0: False, 1: False, 2: True})
+    bridge.lose = {0}
+    original_status = bridge.status
+    checking = asyncio.Event()
+
+    def status():
+        result = original_status()
+        if bridge.calls:
+            checking.set()
+            result["command_active"] = True
+        return result
+
+    bridge.status = status
+    task = asyncio.create_task(rf.send(rf.targets[:2], True))
+    await asyncio.wait_for(checking.wait(), timeout=1)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert bridge.calls == [[0]]
+    assert rf.intents == {0: None, 1: False, 2: True}
+    await rf.async_shutdown()
+
+
 @pytest.mark.parametrize(
     "change",
     [
