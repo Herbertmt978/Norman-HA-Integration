@@ -24,14 +24,15 @@ both. The integration needs Home Assistant 2024.11.0 or newer and no cloud
 account. This is an independent community project, not an official Norman
 integration.
 
-**Current release:** [v0.5.0](docs/releases/v0.5.0.md) adds Gen 2 room covers,
-spaces shade commands and accepts numeric-string room IDs. Gen 2 room support
-has automated test coverage but still needs confirmation on physical Gen 2
-hardware; the maintainer only has Gen 1. Rollback steps are in the release notes.
+**Current release:** [v0.5.1](docs/releases/v0.5.1.md) supports current RF bridge
+firmware and Home Assistant 2026.12's device registration. Gen 2 room covers,
+added in [v0.5.0](docs/releases/v0.5.0.md), have automated test coverage but still
+need confirmation on physical Gen 2 hardware; the maintainer only has Gen 1.
+Rollback steps are in the release notes.
 
 ## Experimental RF bridge
 
-v0.5.0 also includes an **experimental ESPHome RF transport** for
+Norman also includes an **experimental ESPHome RF transport** for
 a commissioned ESP32/nRF24 bridge. It can control individual sections and rooms
 without a Norman hub, but it reports assumed state rather than measured shutter
 position. It has additional Home Assistant requirements, and existing hub entries
