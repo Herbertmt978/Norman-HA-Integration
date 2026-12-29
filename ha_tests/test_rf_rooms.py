@@ -8,10 +8,11 @@ from unittest.mock import patch
 from homeassistant.core import SupportsResponse
 from homeassistant.exceptions import HomeAssistantError
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.norman_gen1.const import DOMAIN
 from custom_components.norman_gen1.rf import RFCoordinator, read_status
+
+from .harness import MockConfigEntry
 
 pytestmark = pytest.mark.usefixtures("enable_custom_integrations")
 PREFIX = "test_rf_bridge"
